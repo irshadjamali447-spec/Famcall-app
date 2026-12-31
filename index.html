@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FamCall — Family Code Chat & Call</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#008069" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b141a;
+      --panel: #111b21;
+      --header: #202c33;
+      --green: #008069;
+      --teal: #00a884;
+      --out: #005c4b;
+      --in: #202c33;
+      --text: #e9edef;
+      --muted: #8696a0;
+      --border: #2a3942;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    .hidden { display: none !important; }
+
+    /* Login */
+    #loginScreen {
+      margin: auto; width: 92%; max-width: 390px; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 16px; padding: 24px;
+    }
+    #loginScreen h2 { color: var(--teal); margin-bottom: 6px; }
+    #loginScreen p { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--header); color: var(--text); font-size: 15px; outline: none;
+    }
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 10px;
+      background: var(--teal); color: #06221b; font-weight: 700; font-size: 15px; cursor: pointer;
+    }
+
+    /* App Shell */
+    header {
+      background: var(--header); padding: 12px 14px; display: flex; align-items: center;
+      justify-content: space-between; border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; font-size: 17px; }
+    .my-code { font-size: 12px; color: var(--teal); }
+    .icon-btn {
+      background: transparent; border: none; color: var(--text); font-size: 18px;
+      padding: 6px 8px; border-radius: 8px; cursor: pointer;
+    }
+
+    .tabs { display: flex; background: var(--header); border-bottom: 1px solid var(--border); }
+    .tab {
+      flex: 1; text-align: center; padding: 11px; font-size: 14px; color: var(--muted);
+      cursor: pointer; border-bottom: 3px solid transparent;
+    }
+    .tab.active { color: var(--teal); border-bottom-color: var(--teal); font-weight: 600; }
+
+    .view { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+    .contact-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 14px; border-bottom: 1px solid #182229; cursor: pointer;
+    }
+    .contact-row:hover { background: var(--panel); }
+    .avatar {
+      width: 42px; height: 42px; border-radius: 50%; background: var(--green);
+      display: grid; place-items: center; font-weight: 700; margin-right: 12px; flex-shrink: 0;
+    }
+    .c-meta { flex: 1; min-width: 0; }
+    .c-name { font-size: 15px; font-weight: 600; }
+    .c-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .fab {
+      position: fixed; right: 18px; bottom: 20px; width: 54px; height: 54px;
+      border-radius: 50%; border: none; background: var(--teal); color: #052019;
+      font-size: 26px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.45); cursor: pointer;
+    }
+
+    /* Chat */
+    #chatScreen { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 20; }
+    .messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { max-width: 78%; padding: 8px 11px; border-radius: 10px; font-size: 14px; line-height: 1.35; }
+    .msg.out { align-self: flex-end; background: var(--out); }
+    .msg.in { align-self: flex-start; background: var(--in); }
+    .msg small { display: block; text-align: right; font-size: 10px; color: #b8c7ce; margin-top: 3px; }
+    .composer {
+      display: flex; gap: 8px; padding: 10px; background: var(--header); border-top: 1px solid var(--border);
+    }
+    .composer input {
+      flex: 1; padding: 10px 12px; border-radius: 20px; border: none;
+      background: var(--panel); color: var(--text); outline: none;
+    }
+    .send-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: none;
+      background: var(--teal); color: #052019; font-weight: 700; cursor: pointer;
+    }
+
+    /* Call Overlay */
+    #callScreen {
+      position: fixed; inset: 0; background: #070d11; z-index: 40;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 24px;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; background: #000; }
+    .video-wrap { position: relative; flex: 1; margin: 14px 0; }
+    #localVideo {
+      position: absolute; right: 12px; bottom: 12px; width: 110px; height: 150px;
+      border: 2px solid var(--teal); z-index: 2;
+    }
+    .call-controls { display: flex; justify-content: center; gap: 18px; }
+    .c-btn {
+      width: 56px; height: 56px; border-radius: 50%; border: none; font-size: 20px;
+      color: #fff; background: var(--header); cursor: pointer;
+    }
+    .c-btn.end { background: #e53935; }
+    .c-btn.accept { background: var(--teal); color: #042119; }
+
+    /* Modal */
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,.65); display: grid; place-items: center; z-index: 30;
+    }
+    .modal-box {
+      width: 90%; max-width: 350px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Login -->
+  <div id="loginScreen">
+    <h2>FamCall</h2>
+    <p>Bina SIM ke apna Family Code aur naam daalein.</p>
+    <div class="field">
+      <label>Aapka Naam</label>
+      <input id="loginName" placeholder="e.g. Irshad" />
+    </div>
+    <div class="field">
+      <label>Aapka Unique Code (digits/letters)</label>
+      <input id="loginCode" placeholder="e.g. 101" />
+    </div>
+    <button class="btn" onclick="startApp()">Continue</button>
+  </div>
+
+  <!-- Main App -->
+  <div id="mainApp" class="hidden" style="display:flex;flex-direction:column;height:100%;">
+    <header>
+      <div>
+        <div class="brand">FamCall</div>
+        <div class="my-code" id="myCodeLabel"></div>
+      </div>
+      <div>
+        <button class="icon-btn" onclick="openAddContact()" title="Add Contact">➕</button>
+        <button class="icon-btn" onclick="logout()" title="Change Code">⚙️</button>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <div class="tab active" id="tabChats" onclick="switchTab('chats')">CHATS</div>
+      <div class="tab" id="tabCalls" onclick="switchTab('calls')">CALLS</div>
+    </div>
+
+    <div class="view" id="chatsView"></div>
+    <div class="view hidden" id="callsView"></div>
+    <button class="fab" onclick="openAddContact()">+</button>
+  </div>
+
+  <!-- Chat Screen -->
+  <div id="chatScreen" class="hidden">
+    <header>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="icon-btn" onclick="closeChat()">←</button>
+        <div>
+          <div class="brand" id="chatTitle"></div>
+          <div class="my-code" id="chatSub"></div>
+        </div>
+      </div>
+      <div>
+        <button class="icon-btn" onclick="startCall(false)">📞</button>
+        <button class="icon-btn" onclick="startCall(true)">📹</button>
+      </div>
+    </header>
+    <div class="messages" id="messagesList"></div>
+    <div class="composer">
+      <input id="msgInput" placeholder="Message likhein..." onkeydown="if(event.key==='Enter')sendMsg()" />
+      <button class="send-btn" onclick="sendMsg()">➤</button>
+    </div>
+  </div>
+
+  <!-- Call Screen -->
+  <div id="callScreen" class="hidden">
+    <div style="text-align:center;">
+      <div id="callPeerName" style="font-size:20px;font-weight:700;"></div>
+      <div id="callStatus" style="color:var(--muted);font-size:13px;margin-top:4px;">Connecting...</div>
+    </div>
+    <div class="video-wrap">
+      <video id="remoteVideo" autoplay playsinline></video>
+      <video id="localVideo" autoplay muted playsinline></video>
+    </div>
+    <div class="call-controls" id="outgoingControls">
+      <button class="c-btn" onclick="toggleMute()">🎙️</button>
+      <button class="c-btn" onclick="toggleCam()">📷</button>
+      <button class="c-btn end" onclick="endCall()">✕</button>
+    </div>
+    <div class="call-controls hidden" id="incomingControls">
+      <button class="c-btn accept" onclick="acceptCall()">📞</button>
+      <button class="c-btn end" onclick="rejectCall()">✕</button>
+    </div>
+  </div>
+
+  <!-- Add Contact Modal -->
+  <div class="modal hidden" id="addModal">
+    <div class="modal-box">
+      <h3 style="margin-bottom:12px;">Add Family Member</h3>
+      <div class="field">
+        <label>Naam</label>
+        <input id="cName" placeholder="e.g. Ammi / Bhai" />
+      </div>
+      <div class="field">
+        <label>Unka Code</label>
+        <input id="cCode" placeholder="e.g. 102" />
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="saveContact()">Save</button>
+        <button class="btn" style="background:#2a3942;color:#fff;" onclick="closeAddContact()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PREFIX = 'famcall_v1_';
+    let me = null, peer = null, activeChat = null, activeCall = null, incomingCall = null, localStream = null;
+    let ringTimer = null, audioCtx = null;
+
+    function loadContacts() { return JSON.parse(localStorage.getItem(PREFIX + 'contacts_' + me.code) || '[]'); }
+    function saveContacts(list) { localStorage.setItem(PREFIX + 'contacts_' + me.code, JSON.stringify(list)); }
+    function loadMsgs(code) { return JSON.parse(localStorage.getItem(PREFIX + 'msgs_' + me.code + '_' + code) || '[]'); }
+    function saveMsgs(code, list) { localStorage.setItem(PREFIX + 'msgs_' + me.code + '_' + code, JSON.stringify(list)); }
+    function loadCalls() { return JSON.parse(localStorage.getItem(PREFIX + 'calls_' + me.code) || '[]'); }
+    function addCallLog(peerCode, type, status) {
+      const list = loadCalls();
+      list.unshift({ peerCode, type, status, time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) });
+      localStorage.setItem(PREFIX + 'calls_' + me.code, JSON.stringify(list.slice(0, 40)));
+      renderCalls();
+    }
+
+    function startApp() {
+      const name = document.getElementById('loginName').value.trim();
+      const code = document.getElementById('loginCode').value.trim().replace(/\s+/g, '');
+      if (!name || !code) return alert('Naam aur Code dono zaroori hain.');
+      me = { name, code };
+      localStorage.setItem(PREFIX + 'me', JSON.stringify(me));
+      initPeer();
+    }
+
+    function logout() {
+      localStorage.removeItem(PREFIX + 'me');
+      location.reload();
+    }
+
+    function initPeer() {
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+      document.getElementById('myCodeLabel').textContent = `${me.name} • Code: ${me.code}`;
+      renderContacts();
+      renderCalls();
+
+      peer = new Peer(PREFIX + me.code);
+      peer.on('open', () => {
+        document.getElementById('myCodeLabel').textContent = `${me.name} • Code: ${me.code} (Online)`;
+      });
+      peer.on('connection', (conn) => {
+        conn.on('data', (data) => {
+          if (data.type === 'chat') {
+            ensureContact(data.fromCode, data.fromName);
+            const list = loadMsgs(data.fromCode);
+            list.push({ dir: 'in', text: data.text, time: nowTime() });
+            saveMsgs(data.fromCode, list);
+            if (activeChat && activeChat.code === data.fromCode) renderMessages();
+            renderContacts();
+          }
+        });
+      });
+      peer.on('call', (call) => {
+        incomingCall = call;
+        const senderCode = call.peer.replace(PREFIX, '');
+        const c = loadContacts().find(x => x.code === senderCode);
+        showCallUI(c ? c.name : senderCode, 'Incoming Call...', true);
+        startRingtone();
+      });
+    }
+
+    function ensureContact(code, name) {
+      const list = loadContacts();
+      if (!list.some(x => x.code === code)) {
+        list.push({ code, name: name || code });
+        saveContacts(list);
+      }
+    }
+
+    function switchTab(tab) {
+      document.getElementById('tabChats').classList.toggle('active', tab === 'chats');
+      document.getElementById('tabCalls').classList.toggle('active', tab === 'calls');
+      document.getElementById('chatsView').classList.toggle('hidden', tab !== 'chats');
+      document.getElementById('callsView').classList.toggle('hidden', tab !== 'calls');
+    }
+
+    function renderContacts() {
+      const wrap = document.getElementById('chatsView');
+      const list = loadContacts();
+      if (!list.length) {
+        wrap.innerHTML = `<div style="padding:28px;text-align:center;color:var(--muted);">Koi contact nahi. + daba kar family member ka code add karein.</div>`;
+        return;
+      }
+      wrap.innerHTML = list.map(c => {
+        const msgs = loadMsgs(c.code);
+        const last = msgs[msgs.length - 1];
+        return `<div class="contact-row" onclick="openChat('${c.code}','${escapeHtml(c.name)}')">
+          <div class="avatar">${c.name.slice(0,1).toUpperCase()}</div>
+          <div class="c-meta">
+            <div class="c-name">${escapeHtml(c.name)}</div>
+            <div class="c-sub">${last ? escapeHtml(last.text) : 'Code: ' + c.code}</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);">${last ? last.time : ''}</div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderCalls() {
+      const wrap = document.getElementById('callsView');
+      const list = loadCalls();
+      if (!list.length) {
+        wrap.innerHTML = `<div style="padding:28px;text-align:center;color:var(--muted);">Abhi koi call history nahi hai.</div>`;
+        return;
+      }
+      wrap.innerHTML = list.map(item => `
+        <div class="contact-row" onclick="openChat('${item.peerCode}','${item.peerCode}')">
+          <div class="avatar">${item.type === 'video' ? '📹' : '📞'}</div>
+          <div class="c-meta">
+            <div class="c-name">Code ${item.peerCode}</div>
+            <div class="c-sub">${item.type.toUpperCase()} • ${item.status}</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);">${item.time}</div>
+        </div>`).join('');
+    }
+
+    function openAddContact() { document.getElementById('addModal').classList.remove('hidden'); }
+    function closeAddContact() { document.getElementById('addModal').classList.add('hidden'); }
+    function saveContact() {
+      const name = document.getElementById('cName').value.trim();
+      const code = document.getElementById('cCode').value.trim().replace(/\s+/g, '');
+      if (!name || !code) return;
+      const list = loadContacts().filter(x => x.code !== code);
+      list.unshift({ name, code });
+      saveContacts(list);
+      document.getElementById('cName').value = '';
+      document.getElementById('cCode').value = '';
+      closeAddContact();
+      renderContacts();
+    }
+
+    function openChat(code, name) {
+      activeChat = { code, name };
+      document.getElementById('chatTitle').textContent = name;
+      document.getElementById('chatSub').textContent = 'Code: ' + code;
+      document.getElementById('chatScreen').classList.remove('hidden');
+      renderMessages();
+    }
+    function closeChat() { activeChat = null; document.getElementById('chatScreen').classList.add('hidden'); }
+
+    function renderMessages() {
+      const wrap = document.getElementById('messagesList');
+      const list = loadMsgs(activeChat.code);
+      wrap.innerHTML = list.map(m => `<div class="msg ${m.dir}">${escapeHtml(m.text)}<small>${m.time}</small></div>`).join('');
+      wrap.scrollTop = wrap.scrollHeight;
+    }
+
+    function sendMsg() {
+      const input = document.getElementById('msgInput');
+      const text = input.value.trim();
+      if (!text || !activeChat) return;
+      const list = loadMsgs(activeChat.code);
+      const time = nowTime();
+      list.push({ dir: 'out', text, time });
+      saveMsgs(activeChat.code, list);
+      input.value = '';
+      renderMessages();
+      renderContacts();
+
+      const conn = peer.connect(PREFIX + activeChat.code);
+      conn.on('open', () => conn.send({ type: 'chat', fromCode: me.code, fromName: me.name, text }));
+    }
+
+    async function startCall(video) {
+      if (!activeChat) return;
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+        document.getElementById('localVideo').srcObject = localStream;
+        showCallUI(activeChat.name, 'Calling...', false);
+        const call = peer.call(PREFIX + activeChat.code, localStream);
+        attachCallEvents(call, video ? 'video' : 'audio');
+        addCallLog(activeChat.code, video ? 'video' : 'audio', 'Outgoing');
+      } catch (e) {
+        alert('Mic/Camera permission allow karein.');
+      }
+    }
+
+    async function acceptCall() {
+      stopRingtone();
+      if (!incomingCall) return;
+      try {
+        const wantsVideo = Boolean(incomingCall.metadata && incomingCall.metadata.video);
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        document.getElementById('localVideo').srcObject = localStream;
+        document.getElementById('incomingControls').classList.add('hidden');
+        document.getElementById('outgoingControls').classList.remove('hidden');
+        document.getElementById('callStatus').textContent = 'Connected';
+        incomingCall.answer(localStream);
+        attachCallEvents(incomingCall, wantsVideo ? 'video' : 'audio');
+      } catch (e) {
+        alert('Mic/Camera permission allow karein.');
+      }
+    }
+
+    function rejectCall() {
+      stopRingtone();
+      if (incomingCall) incomingCall.close();
+      incomingCall = null;
+      endCall();
+    }
+
+    function attachCallEvents(call, type) {
+      activeCall = call;
+      call.on('stream', (remoteStream) => {
+        document.getElementById('remoteVideo').srcObject = remoteStream;
+        document.getElementById('callStatus').textContent = 'In Call';
+      });
+      call.on('close', () => endCall());
+      call.on('error', () => endCall());
+      activeCall._type = type;
+    }
+
+    function showCallUI(name, status, isIncoming) {
+      document.getElementById('callPeerName').textContent = name;
+      document.getElementById('callStatus').textContent = status;
+      document.getElementById('incomingControls').classList.toggle('hidden', !isIncoming);
+      document.getElementById('outgoingControls').classList.toggle('hidden', isIncoming);
+      document.getElementById('callScreen').classList.remove('hidden');
+    }
+
+    function toggleMute() {
+      const t = localStream && localStream.getAudioTracks()[0];
+      if (t) t.enabled = !t.enabled;
+    }
+    function toggleCam() {
+      const t = localStream && localStream.getVideoTracks()[0];
+      if (t) t.enabled = !t.enabled;
+    }
+
+    function endCall() {
+      stopRingtone();
+      if (activeCall) { activeCall.close(); activeCall = null; }
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      document.getElementById('remoteVideo').srcObject = null;
+      document.getElementById('localVideo').srcObject = null;
+      document.getElementById('callScreen').classList.add('hidden');
+    }
+
+    function startRingtone() {
+      stopRingtone();
+      const playTone = () => {
+        try {
+          audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 660;
+          gain.gain.value = 0.08;
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start();
+          setTimeout(() => osc.stop(), 350);
+        } catch {}
+      };
+      playTone();
+      ringTimer = setInterval(playTone, 1400);
+    }
+    function stopRingtone() { clearInterval(ringTimer); ringTimer = null; }
+
+    function nowTime() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const savedMe = localStorage.getItem(PREFIX + 'me');
+    if (savedMe) { me = JSON.parse(savedMe); initPeer(); }
+  </script>
+</body>
+</html>
